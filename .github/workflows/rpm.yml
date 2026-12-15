@@ -1,0 +1,58 @@
+name: rpm
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    paths:
+      - 'zerotier-one.spec'
+      - 'osdep/**'
+      - 'node/**'
+      - 'service/**'
+      - 'rustybits/**'
+      - 'make-linux.mk'
+      - '.github/workflows/rpm.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rpm:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build RPM in fedora:42
+        run: |
+          mkdir -p out
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" -w /src fedora:42 bash -c "
+            dnf -y install rpm-build gcc gcc-c++ make openssl-devel cargo rust systemd &&
+            cp /src/zerotier-one.spec /tmp/zerotier-one.spec &&
+            sed -i 's|^%{_sbindir}/\*\$|/usr/sbin/*|' /tmp/zerotier-one.spec &&
+            rpmbuild --target ${{ matrix.arch }} --define '_topdir /out' --define 'dist .fc42.ci' -ba /tmp/zerotier-one.spec
+          "
+
+      - name: Upload RPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: zerotier-one-rpm-${{ matrix.arch }}
+          path: out/RPMS/**/*.rpm
+          if-no-files-found: error
+
+      - name: Attach RPMs to release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" out/RPMS/*/*.rpm --clobber
