@@ -1,0 +1,59 @@
+# forklift registry for the ZeroTierOne fork (malarinv/ZeroTierOne).
+generatedAt: "2026-12-15T04:31:46Z"
+
+# git rev-list --count upstream/dev..fork/main at the last verified rebuild.
+# main was fast-forwarded to upstream/dev on 2026-12-15, so the fork carries no
+# extra commits on main yet; PR #1 (osdep/Binder.hpp) is not merged.
+expected_fork_commit_count: 1
+
+features:
+  - name: "Rebind stale UDP bindings on Linux when an interface's ifindex changes"
+    description: >-
+      Binder::refresh() kept a socket bound via SO_BINDTODEVICE to a deleted
+      interface as long as the IP was still present; interfaces recreated with
+      the same IP (PPPoE reconnect, veth recreate) left the socket silently
+      dead. Track the ifindex per binding and force a rebind on mismatch.
+      Upstream issue: zerotier/ZeroTierOne#2622.
+    owned_paths:
+      - "osdep/Binder.hpp"
+    coverage_exempt: >-
+      Header-only template; reproduction needs real veth create/delete as root.
+      Covered by the manual procedure in upstream issue #2622.
+    status: draft
+
+divergences: []
+removals: []
+owned_symbols: []
+
+harness:
+  version: 1
+
+  fork:
+    name: "ZeroTierOne"
+    short: "zt"
+    remote: "fork"
+    branch: "main"
+
+  upstream:
+    name: "zerotier/ZeroTierOne"
+    short: "upstream"
+    remote: "upstream"
+    branch: "dev"
+
+  project:
+    languages: ["cpp", "c"]
+    source_roots: ["node/", "osdep/", "service/"]
+    test_globs: ["selftest.cpp"]
+    typecheck_command: "make -j$(nproc) zerotier-one"
+    test_command: "make selftest && ./zerotier-selftest"
+    lint_command: "git diff --check && make -j$(nproc) zerotier-one"
+    conflict_marker_globs: ["*.cpp", "*.hpp", "*.c", "*.h", "*.mk", "Makefile"]
+    package_aliases: {}
+
+  checks:
+    behavioral_source_regex: "^(node|osdep|service)/.*\\.(cpp|hpp)$"
+    native_sentinel: null
+    footprint_baseline: ".forklift/footprint-baseline.json"
+
+  sync_command: "git rebase upstream/dev"
+  fork_doc: ".forklift/README.md"
