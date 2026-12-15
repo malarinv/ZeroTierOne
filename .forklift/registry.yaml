@@ -4,7 +4,7 @@ generatedAt: "2026-12-15T04:31:46Z"
 # git rev-list --count upstream/dev..fork/main at the last verified rebuild.
 # main was fast-forwarded to upstream/dev on 2026-12-15, so the fork carries no
 # extra commits on main yet; PR #1 (osdep/Binder.hpp) is not merged.
-expected_fork_commit_count: 4
+expected_fork_commit_count: 5
 
 features:
   - name: "Rebind stale UDP bindings on Linux when an interface's ifindex changes"

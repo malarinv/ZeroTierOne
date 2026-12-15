@@ -34,8 +34,10 @@ jobs:
 
       - name: Build RPM in fedora:42
         run: |
-          mkdir -p out
-          docker run --rm -v "$PWD:/src:ro" -v "$PWD/out:/out" -w /src fedora:42 bash -c "
+          # rpmbuild topdir must live OUTSIDE the checkout: the spec copies the
+          # whole source tree into the build dir and would tar its own output.
+          mkdir -p "$RUNNER_TEMP/rpmout"
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/rpmout:/out" -w /src fedora:42 bash -c "
             dnf -y install rpm-build gcc gcc-c++ make openssl-devel cargo rust systemd &&
             cp /src/zerotier-one.spec /tmp/zerotier-one.spec &&
             sed -i 's|^%{_sbindir}/\*\$|/usr/sbin/*|' /tmp/zerotier-one.spec &&
@@ -46,7 +48,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: zerotier-one-rpm-${{ matrix.arch }}
-          path: out/RPMS/**/*.rpm
+          path: ${{ runner.temp }}/rpmout/RPMS/**/*.rpm
           if-no-files-found: error
 
       - name: Attach RPMs to release
@@ -55,4 +57,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --generate-notes
-          gh release upload "$GITHUB_REF_NAME" out/RPMS/*/*.rpm --clobber
+          gh release upload "$GITHUB_REF_NAME" "$RUNNER_TEMP"/rpmout/RPMS/*/*.rpm --clobber
