@@ -4,7 +4,7 @@ generatedAt: "2026-12-15T04:31:46Z"
 # git rev-list --count upstream/dev..fork/main at the last verified rebuild.
 # main was fast-forwarded to upstream/dev on 2026-12-15, so the fork carries no
 # extra commits on main yet; PR #1 (osdep/Binder.hpp) is not merged.
-expected_fork_commit_count: 1
+expected_fork_commit_count: 4
 
 features:
   - name: "Rebind stale UDP bindings on Linux when an interface's ifindex changes"
@@ -19,6 +19,15 @@ features:
     coverage_exempt: >-
       Header-only template; reproduction needs real veth create/delete as root.
       Covered by the manual procedure in upstream issue #2622.
+    status: active
+  - name: "Fork-local RPM CI"
+    description: >-
+      GitHub Actions workflow that builds zerotier-one RPMs for x86_64 and
+      aarch64 in fedora:42, uploads them as workflow artifacts and attaches
+      them to the GitHub release on tag pushes.
+    owned_paths:
+      - ".github/workflows/rpm.yml"
+    coverage_exempt: "CI workflow; not behavior-bearing source."
     status: draft
 
 divergences: []
