@@ -83,11 +83,12 @@ namespace ZeroTier {
 class Binder {
   private:
 	struct _Binding {
-		_Binding() : udpSock((PhySocket*)0)
+		_Binding() : udpSock((PhySocket*)0), ifindex(0)
 		{
 		}
 		PhySocket* udpSock;
 		InetAddress address;
+		unsigned int ifindex;
 		char ifname[256] = {};
 	};
 
@@ -428,7 +429,21 @@ class Binder {
 
 		// Save bindings that are still valid, close those that are not
 		for (unsigned int b = 0; b < oldBindingCount; ++b) {
-			if (localIfAddrs.find(_bindings[b].address) != localIfAddrs.end()) {
+			std::map<InetAddress, std::string>::const_iterator ii = localIfAddrs.find(_bindings[b].address);
+			bool keepBinding = (ii != localIfAddrs.end());
+#ifdef __LINUX__
+			// An address can outlive the interface that carried it: if the
+			// interface was deleted and recreated (PPPoE reconnect, veth
+			// recreate, ...) it has a new ifindex while the IP may be the
+			// same. The socket's SO_BINDTODEVICE still refers to the dead
+			// ifindex, so it silently stops passing traffic. Rebind it.
+			if (keepBinding && (_bindings[b].ifindex != 0) && (! ii->second.empty())) {
+				const unsigned int currentIfindex = if_nametoindex(ii->second.c_str());
+				if ((currentIfindex != 0) && (currentIfindex != _bindings[b].ifindex))
+					keepBinding = false;
+			}
+#endif
+			if (keepBinding) {
 				if (_bindingCount != b)
 					_bindings[(unsigned int)_bindingCount] = _bindings[b];
 				++_bindingCount;
@@ -465,6 +480,11 @@ class Binder {
 					if (_bindingCount < ZT_BINDER_MAX_BINDINGS) {
 						_bindings[_bindingCount].udpSock = udps;
 						_bindings[_bindingCount].address = ii->first;
+#ifdef __LINUX__
+						_bindings[_bindingCount].ifindex = ii->second.empty() ? 0 : if_nametoindex(ii->second.c_str());
+#else
+						_bindings[_bindingCount].ifindex = 0;
+#endif
 						memset(_bindings[_bindingCount].ifname, 0x0, sizeof(_bindings[_bindingCount].ifname));
 						memcpy(_bindings[_bindingCount].ifname, (char*)ii->second.c_str(), (int)ii->second.length());
 						++_bindingCount;
