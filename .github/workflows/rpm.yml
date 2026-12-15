@@ -24,24 +24,31 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Edge node (Fedora): build on Fedora.
           - runner: ubuntu-latest
             arch: x86_64
+            container: fedora:42
+            dist: .fc42.ci
+          # OCI nodes (Oracle Linux 9/10): ZeroTier itself ships el9 builds,
+          # which are forward-compatible with OL10.
           - runner: ubuntu-24.04-arm
             arch: aarch64
+            container: rockylinux:9
+            dist: .el9.ci
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build RPM in fedora:42
+      - name: Build RPM
         run: |
           # rpmbuild topdir must live OUTSIDE the checkout: the spec copies the
           # whole source tree into the build dir and would tar its own output.
           mkdir -p "$RUNNER_TEMP/rpmout"
-          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/rpmout:/out" -w /src fedora:42 bash -c "
+          docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/rpmout:/out" -w /src ${{ matrix.container }} bash -c "
             dnf -y install rpm-build gcc gcc-c++ make openssl-devel cargo rust systemd &&
             cp /src/zerotier-one.spec /tmp/zerotier-one.spec &&
             sed -i 's|^%{_sbindir}/\*\$|/usr/sbin/*|' /tmp/zerotier-one.spec &&
-            rpmbuild --target ${{ matrix.arch }} --define '_topdir /out' --define 'dist .fc42.ci' -ba /tmp/zerotier-one.spec
+            rpmbuild --target ${{ matrix.arch }} --define '_topdir /out' --define 'dist ${{ matrix.dist }}' -ba /tmp/zerotier-one.spec
           "
 
       - name: Upload RPM artifact
