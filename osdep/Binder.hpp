@@ -92,6 +92,19 @@ class Binder {
 		char ifname[256] = {};
 	};
 
+	// Interfaces that are created and destroyed by container runtimes and
+	// Kubernetes. Bindings on them are useless for reaching ZeroTier peers and
+	// can mask the loss of the physical interface binding.
+	static bool _isContainerInterface(const std::string& ifname)
+	{
+		if (ifname.empty())
+			return false;
+		if ((ifname == "cni0") || (ifname == "docker0") || (ifname == "kube-ipvs0"))
+			return true;
+		return ((ifname.compare(0, 4, "veth") == 0) || (ifname.compare(0, 7, "flannel") == 0) ||
+				(ifname.compare(0, 4, "cali") == 0) || (ifname.compare(0, 3, "br-") == 0));
+	}
+
   public:
 	Binder() : _bindingCount(0)
 	{
@@ -424,6 +437,30 @@ class Binder {
 			}
 		}
 
+		// If enumeration only produced container/virtual interfaces the
+		// physical interface is missing from this snapshot (it was torn down
+		// and recreated between refreshes, or the enumeration was truncated).
+		// Keeping only cni0/docker0 bindings leaves ZeroTier without a usable
+		// source address and silently pushes every path onto the relay.
+		// Drop them and fall back to the wildcard so the kernel can select the
+		// physical source address from the routing table.
+		{
+			bool hasNonContainer = false;
+			for (std::map<InetAddress, std::string>::const_iterator ii(localIfAddrs.begin()); ii != localIfAddrs.end(); ++ii) {
+				if (! _isContainerInterface(ii->second)) {
+					hasNonContainer = true;
+					break;
+				}
+			}
+			if ((! hasNonContainer) && (! localIfAddrs.empty())) {
+				localIfAddrs.clear();
+				for (int x = 0; x < (int)portCount; ++x) {
+					localIfAddrs.insert(std::pair<InetAddress, std::string>(InetAddress((uint32_t)0, ports[x]), std::string()));
+					localIfAddrs.insert(std::pair<InetAddress, std::string>(InetAddress((const void*)"\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0", 16, ports[x]), std::string()));
+				}
+			}
+		}
+
 		const unsigned int oldBindingCount = _bindingCount;
 		_bindingCount = 0;
 
@@ -439,7 +476,10 @@ class Binder {
 			// ifindex, so it silently stops passing traffic. Rebind it.
 			if (keepBinding && (_bindings[b].ifindex != 0) && (! ii->second.empty())) {
 				const unsigned int currentIfindex = if_nametoindex(ii->second.c_str());
-				if ((currentIfindex != 0) && (currentIfindex != _bindings[b].ifindex))
+				// currentIfindex == 0 means the interface is gone: drop the
+				// binding so it is recreated when the interface comes back,
+				// instead of keeping a socket bound to a dead device.
+				if ((currentIfindex == 0) || (currentIfindex != _bindings[b].ifindex))
 					keepBinding = false;
 			}
 #endif
