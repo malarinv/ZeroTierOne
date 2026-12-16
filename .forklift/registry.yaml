@@ -20,6 +20,23 @@ features:
       Header-only template; reproduction needs real veth create/delete as root.
       Covered by the manual procedure in upstream issue #2622.
     status: active
+  - name: "Fall back to wildcard binding when only container interfaces remain"
+    description: >-
+      Binder::refresh() could keep bindings on cni0/docker0 after the physical
+      interface dropped out of an enumeration snapshot, leaving ZeroTier with
+      no usable source address and every path on the relay. If no
+      non-container interface is present, close the virtual bindings and bind
+      wildcard so the kernel selects the physical source from the routing
+      table. A vanished interface (ifindex 0) is also treated as a stale
+      binding and rebound when it returns.
+    owned_paths:
+      - "osdep/Binder.hpp"
+    coverage_exempt: >-
+      Header-only template; reproduction needs interface churn as root. The
+      failure shape was observed on ocisumaa641 on 2026-12-16: UDP 9993
+      sockets only on cni0/docker0, zerotier-cli reported TUNNELED, and etcd
+      peers were unreachable over the ZeroTier overlay.
+    status: active
   - name: "Fork-local RPM CI"
     description: >-
       GitHub Actions workflow that builds zerotier-one RPMs for x86_64 and
