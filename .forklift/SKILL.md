@@ -86,6 +86,7 @@ These are zt-owned files. Conflicts here prefer ours unless upstream's change is
 |---------|------------|
 | Rebind stale UDP bindings on Linux when an interface's ifindex changes | `osdep/Binder.hpp` |
 | Fall back to wildcard binding when only container interfaces remain | `osdep/Binder.hpp` |
+| Do not exclude a physical address aliased on the ZeroTier tap | `service/OneService.cpp` |
 | Fork-local RPM CI | `.github/workflows/rpm.yml` |
 
 > **Note:** The § Owned Symbols table below is generally more current than this § Feature Stack, because new shared-file symbols are registered immediately while high-level feature rows may lag. After any feature merge, audit both tables.

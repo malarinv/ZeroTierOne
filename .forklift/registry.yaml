@@ -37,6 +37,20 @@ features:
       sockets only on cni0/docker0, zerotier-cli reported TUNNELED, and etcd
       peers were unreachable over the ZeroTier overlay.
     status: active
+  - name: "Do not exclude a physical address aliased on the ZeroTier tap"
+    description: >-
+      shouldBindInterface() rejected any local address equal to an IP on the
+      ZeroTier tap. kube-vip aliases node/service addresses (including the
+      node's physical IP) as /32s on the tap, so the physical NIC binding was
+      silently dropped and only cni0/docker0 remained. Only skip an address
+      when the enumerated interface is the tap itself.
+    owned_paths:
+      - "service/OneService.cpp"
+    coverage_exempt: >-
+      Requires vcluster/kube-vip address aliases and interface churn to
+      reproduce; the failure state was observed live on ocisumaa641
+      (10.0.0.163/32 on ztrtavkx6v while enp0s6 had 10.0.0.163/24).
+    status: active
   - name: "Fork-local RPM CI"
     description: >-
       GitHub Actions workflow that builds zerotier-one RPMs for x86_64 and
