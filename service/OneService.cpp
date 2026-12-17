@@ -4655,9 +4655,19 @@ class OneServiceImpl : public OneService {
 			Mutex::Lock _l(_nets_m);
 			for (std::map<uint64_t, NetworkState>::const_iterator n(_nets.begin()); n != _nets.end(); ++n) {
 				if (n->second.tap()) {
+#ifdef _WIN32
+					const bool addressBelongsToTap = true;
+#else
+					// Only skip an address when the interface being enumerated IS the
+					// ZeroTier tap. The same address can also be assigned to a physical
+					// interface (e.g. kube-vip adds the node IP as a /32 alias on the
+					// tap); excluding it by address alone silently dropped the physical
+					// binding and left ZeroTier with only container-bridge sockets.
+					const bool addressBelongsToTap = (ifname == n->second.tap()->deviceName());
+#endif
 					std::vector<InetAddress> ips(n->second.tap()->ips());
 					for (std::vector<InetAddress>::const_iterator i(ips.begin()); i != ips.end(); ++i) {
-						if (i->ipsEqual(ifaddr))
+						if (addressBelongsToTap && i->ipsEqual(ifaddr))
 							return false;
 					}
 #ifdef _WIN32
